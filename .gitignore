@@ -4,3 +4,15 @@ preview-*.html
 
 .vercel
 .gstack/
+# access gate
+node_modules/
+.netlify/
+.deploy/
+netlify.toml
+teaser.html
+ACCESS-ADMIN-KEY.txt
+VERCEL-GATE-KEY.txt
+.env
+.env.*
+__pycache__/
+*.pyc

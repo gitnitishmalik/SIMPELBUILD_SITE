@@ -1,0 +1,8 @@
+{
+  "name": "simpelbuild-site",
+  "private": true,
+  "description": "Simpelbuild website concept. The page needs no build; this file only holds the access gate's dependency.",
+  "dependencies": {
+    "@netlify/blobs": "^11.1.9"
+  }
+}

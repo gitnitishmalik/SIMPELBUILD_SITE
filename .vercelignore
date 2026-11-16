@@ -1,3 +1,18 @@
 simpelbuild/
 preview-*.html
 _headers
+# access gate: only the page and its assets go to Vercel
+README.md
+netlify
+tools
+node_modules
+package.json
+package-lock.json
+access-form.html
+teaser.html
+ACCESS-ADMIN-KEY.txt
+VERCEL-GATE-KEY.txt
+.gate-site-id
+.netlify
+.deploy
+netlify.toml
