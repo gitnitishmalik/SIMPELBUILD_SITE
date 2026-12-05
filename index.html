@@ -435,8 +435,14 @@ section[id]{scroll-margin-top:84px}
 .hero-build{position:absolute;left:0;top:0;opacity:0;transition:opacity 1s ease;pointer-events:none;
   -webkit-mask-image:linear-gradient(180deg,transparent 0,#000 7%,#000 93%,transparent 100%);
   mask-image:linear-gradient(180deg,transparent 0,#000 7%,#000 93%,transparent 100%)}
+.hero-build{transform-origin:0 0}
 .hero-build.on{opacity:1}
 .hero-build.now{transition:none}
+.hero-build.zoom{transition:opacity 1s ease,transform 1.4s cubic-bezier(.65,0,.35,1)}
+/* Phones: dark backdrop behind the whole clip while it plays (it then zooms into the photo) */
+.hero-veil{position:absolute;inset:0;background:#12100e;opacity:0;transition:opacity 1.4s ease;pointer-events:none}
+.hero-veil.on{opacity:1}
+.hero-veil.now{transition:none}
 .hero-replay{position:absolute;right:24px;bottom:24px;z-index:2;display:none;align-items:center;gap:8px;
   padding:9px 14px;border:1px solid rgba(255,255,255,.38);border-radius:999px;background:rgba(14,12,10,.38);
   color:#fff;font:inherit;font-size:13px;letter-spacing:.02em;cursor:pointer;
@@ -711,6 +717,7 @@ picture{display:contents}
 <section class="hero" id="top" aria-labelledby="hero-title">
   <div class="hero-media">
     <picture><source type="image/avif" srcset="images/hero-768.avif 768w, images/hero-1280.avif 1280w, images/hero.avif 1902w" sizes="100vw"><img src="images/hero.webp" width="1902" height="1269" srcset="images/hero-768.webp 768w, images/hero-1280.webp 1280w, images/hero.webp 1902w" sizes="100vw" decoding="async" fetchpriority="high" alt="A Simpelbuild Boca Chica home with an outdoor deck and dining table under the trees"></picture>
+    <div class="hero-veil" id="heroVeil" aria-hidden="true"></div>
     <video class="hero-build" id="heroBuild" muted playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
   </div>
   <div class="hero-lift" id="sbLift" aria-hidden="true"><i class="st"></i><i class="st"></i><div class="pn"></div></div>
@@ -1448,44 +1455,79 @@ picture{display:contents}
 </script>
 <script>
 (function(){
-  var v=document.getElementById('heroBuild'),btn=document.getElementById('heroReplay'),ch=document.getElementById('heroChapter'),WAIT=600;
+  var v=document.getElementById('heroBuild'),btn=document.getElementById('heroReplay'),ch=document.getElementById('heroChapter'),
+      veil=document.getElementById('heroVeil'),d=document.documentElement;
   if(!v)return;
   var media=v.parentNode,img=media.querySelector('img');
-  var conn=navigator.connection||{};
-  if(matchMedia('(prefers-reduced-motion:reduce)').matches||conn.saveData)return;
   /* Photo is 1902x1269, shown with object-fit:cover at 50% 62%. The clip is the full-width 16:9 band
-     starting 123.46px down the photo. Recompute the band's on-screen box whenever the hero resizes. */
-  var IW=1902,IH=1269,BAND_TOP=123.46;
+     starting 123.46px down the photo. Recompute the band's on-screen box whenever the hero resizes.
+     On a portrait screen that band is cropped to a narrow, blown-up slice, so there the clip plays whole
+     (the "film"): full width and sharp, centred on a dark veil, and it zooms into the photo as it ends. */
+  var IW=1902,IH=1269,BAND_TOP=123.46,ZOOM=1.4,film=false,st='cover',coverT='',filmT='',solo=false;
+  function geom(){v.style.transform=st==='film'?filmT:coverT}
   function place(){
     var W=media.clientWidth,H=media.clientHeight,s=Math.max(W/IW,H/IH);
     var w=IW*s,x=(W-w)*.5,y=(H-IH*s)*.62;
     v.style.width=w+'px';v.style.height=(w*9/16)+'px';
-    v.style.transform='translate('+x+'px,'+(y+BAND_TOP*s)+'px)';
+    coverT='translate('+x+'px,'+(y+BAND_TOP*s)+'px) scale(1)';
+    var top=Math.max(0,media.getBoundingClientRect().top+scrollY),vis=Math.min(H,innerHeight-top),bh=W*9/16;
+    filmT='translate(0px,'+Math.max(0,(vis-bh)/2).toFixed(1)+'px) scale('+(W/w).toFixed(5)+')';
+    film=W<H;
+    if(!film&&st==='film'){st='cover';veil.classList.remove('on')}
+    geom();
   }
-  place();addEventListener('resize',place);
+  function setFilm(on,instant){
+    st=on&&film?'film':'cover';
+    if(instant){v.classList.remove('zoom');veil.classList.add('now')}
+    else{v.classList.remove('now');v.offsetWidth;v.classList.add('zoom');veil.classList.remove('now')}
+    veil.classList.toggle('on',st==='film');geom();
+  }
+  function soloEnd(){if(solo){solo=false;d.classList.remove('replay')}}      /* text back after a tap-to-watch */
+  function zoomOut(){if(st==='film'){setFilm(false,false);soloEnd()}}     /* from the film into the photo */
   function play(){
     btn.classList.remove('show');if(v.currentTime>0)v.currentTime=0;
+    setFilm(true,true);
     var p=v.play();
-    if(p&&p.then)p.then(function(){v.classList.add('on');ch.classList.add('show')}).catch(function(){btn.classList.add('show')});
+    if(p&&p.then)p.then(function(){v.classList.add('on');ch.classList.add('show')}).catch(refused);
     else{v.classList.add('on');ch.classList.add('show')}
   }
-  v.addEventListener('timeupdate',function(){ch.style.setProperty('--p',v.duration?(v.currentTime/v.duration).toFixed(3):0)});
-  v.addEventListener('ended',function(){v.classList.remove('now');v.offsetWidth;v.classList.remove('on');ch.classList.remove('show');btn.classList.add('show')});
-  v.addEventListener('error',function(){v.classList.remove('on');ch.classList.remove('show');btn.classList.remove('show')});
-  btn.addEventListener('click',play);
-  var SRC=innerWidth<=900?'images/hero-build-720.mp4?v=20261113':'images/hero-build.mp4?v=20261113';
-  if(document.documentElement.classList.contains('intro-on')){
+  /* Autoplay refused (an iPhone in Low Power Mode, for one): show the photo and the play button. */
+  function refused(e){
+    if(e&&e.name==='AbortError')return;     /* a pause() interrupted it, not a refusal */
+    setFilm(false,true);v.classList.add('now');v.classList.remove('on');ch.classList.remove('show');soloEnd();btn.classList.add('show');
+  }
+  v.addEventListener('timeupdate',function(){
+    ch.style.setProperty('--p',v.duration?(v.currentTime/v.duration).toFixed(3):0);
+    if(st==='film'&&v.duration&&v.currentTime>=v.duration-ZOOM)zoomOut();
+  });
+  v.addEventListener('ended',function(){zoomOut();v.classList.remove('now');v.offsetWidth;v.classList.remove('on');ch.classList.remove('show');btn.classList.add('show')});
+  v.addEventListener('error',function(){setFilm(false,true);soloEnd();v.classList.remove('on');ch.classList.remove('show');btn.classList.remove('show')});
+  btn.addEventListener('click',function(){
+    /* Tap to watch on a phone: the text steps aside while the film plays and comes back as it zooms out. */
+    if(film&&d.classList.contains('intro-done')&&!d.classList.contains('replay')){solo=true;d.classList.add('replay')}
+    play();
+  });
+  addEventListener('pointerdown',function(e){if(solo&&!btn.contains(e.target))soloEnd()});
+  addEventListener('scroll',function(){if(solo&&scrollY>40)soloEnd()},{passive:true});
+  /* Whenever the headline is showing, the clip plays over its band of the photo, never as the film. */
+  if('MutationObserver' in window)new MutationObserver(function(){
+    if(st==='film'&&d.classList.contains('intro-done')&&!d.classList.contains('replay'))zoomOut();
+  }).observe(d,{attributes:true,attributeFilter:['class']});
+  place();addEventListener('resize',place);
+  var SRC=innerWidth<=900?'images/hero-build-720.mp4?v=20261205':'images/hero-build.mp4?v=20261205';
+  if(d.classList.contains('intro-on')){
     /* Ready under the entrance panel: first frame showing, no fade, so there is no flash of the photo. */
-    v.classList.add('now','on');
+    v.classList.add('now','on');setFilm(true,true);
     /* The clip starts downloading as soon as the hero photo is in (so it never competes with it), 1.5 s at the latest. */
     var fetched=false;
     function fetchClip(){if(fetched)return;fetched=true;v.poster='images/hero-build-poster-960.webp';v.preload='auto';v.src=SRC;v.load()}
     if(img&&!img.complete){img.addEventListener('load',fetchClip,{once:true});img.addEventListener('error',fetchClip,{once:true})}else setTimeout(fetchClip,0);
     setTimeout(fetchClip,1500);
     /* Parks the clip on its first frame, fully shown, so the panel can lift onto an empty site. */
-    function prep(){v.pause();btn.classList.remove('show');ch.classList.remove('show');v.classList.add('now','on');if(v.currentTime>0)v.currentTime=0}
+    function prep(){v.pause();btn.classList.remove('show');ch.classList.remove('show');v.classList.add('now','on');setFilm(true,true);if(v.currentTime>0)v.currentTime=0}
     window.sbHero={v:v,play:play,prep:prep,fetch:fetchClip};
   }else{
+    /* Reduced motion or data saver: nothing plays by itself; the clip waits for "Watch it build". */
     v.preload='none';v.src=SRC;btn.classList.add('show');
   }
 })();
@@ -1518,7 +1560,7 @@ picture{display:contents}
       b.style.setProperty('--p',Math.max(0,Math.min(1,(t-a)/(z-a)))*100+'%');
     });
   }
-  function load(){if(loaded)return;loaded=true;v.src=innerWidth<=900?'images/build-film-720.mp4?v=20261113':'images/build-film.mp4?v=20261113';v.load()}
+  function load(){if(loaded)return;loaded=true;v.src=innerWidth<=900?'images/build-film-720.mp4?v=20261205':'images/build-film.mp4?v=20261205';v.load()}
   num.textContent='01';h.textContent=CH[0][1];p.textContent=CH[0][2];cur=0;btns[0].setAttribute('aria-current','true');
   v.addEventListener('timeupdate',tick);
   v.addEventListener('play',function(){root.classList.remove('paused')});
